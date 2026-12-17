@@ -23,6 +23,13 @@ class VideoEncoder:
     codec_args: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class TimedOverlay:
+    path: Path
+    start: float
+    end: float
+
+
 def has_png_decoder(toolchain: Toolchain) -> bool:
     ffmpeg, _ = toolchain.require_ffmpeg()
     output = run_capture(
@@ -109,45 +116,30 @@ def normalize_clip(
     height: int,
     fps: int,
     duration: float,
-    overlay: str | Path | None = None,
-    overlay_start: float | None = None,
-    overlay_end: float | None = None,
+    overlays: Sequence[TimedOverlay] = (),
     has_audio: bool = True,
+    kill_sfx: str | Path | None = None,
     encoder: VideoEncoder | None = None,
     log_path: Path | None = None,
 ) -> Path:
-    """Normalize one captured clip and add fades plus an optional lower-third."""
+    """Normalize one clip, adding timed overlays and optional kill-confirm audio."""
     ffmpeg, _ = toolchain.require_ffmpeg()
     encoder = encoder or choose_encoder(toolchain)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fade_in, fade_out_start, fade_out = _fade_pair(duration, 0.18, 0.24)
-    video = (
-        f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
-        f"fps={fps},setsar=1,format=yuv420p,"
-        f"fade=t=in:st=0:d={fade_in:.3f},"
-        f"fade=t=out:st={fade_out_start:.3f}:d={fade_out:.3f}[vfade]"
-    )
     inputs: list[str | Path] = ["-i", str(source)]
     next_input = 1
-    audio_input = "0:a"
-    if overlay:
-        inputs += ["-i", str(overlay)]
-        overlay_index = next_input
+    overlay_entries: list[tuple[int, float, float]] = []
+    for overlay in overlays:
+        start = max(0.0, min(float(overlay.start), max(0.0, duration - 0.2)))
+        end = min(duration - 0.05, max(start + 0.2, float(overlay.end)))
+        if end <= start:
+            continue
+        inputs += ["-i", str(overlay.path)]
+        overlay_entries.append((next_input, start, end))
         next_input += 1
-        if overlay_start is None:
-            overlay_start = min(0.35, max(0.05, duration * 0.08))
-        if overlay_end is None:
-            overlay_end = min(3.55, max(overlay_start + 0.2, duration - 0.15))
-        overlay_start = max(0.0, min(overlay_start, max(0.0, duration - 0.2)))
-        overlay_end = min(duration - 0.05, max(overlay_start + 0.2, overlay_end))
-        video += (
-            f";[vfade][{overlay_index}:v]overlay=0:0:eof_action=repeat:"
-            f"enable='between(t,{overlay_start:.2f},{overlay_end:.2f})'[v]"
-        )
-    else:
-        video += ";[vfade]null[v]"
+    audio_input_index = 0
     if not has_audio:
         inputs += [
             "-f",
@@ -157,12 +149,54 @@ def normalize_clip(
             "-i",
             "anullsrc=channel_layout=stereo:sample_rate=48000",
         ]
-        audio_input = f"{next_input}:a"
-    audio = (
-        f"[{audio_input}]aresample=48000,aformat=channel_layouts=stereo,"
+        audio_input_index = next_input
+        next_input += 1
+    sfx_index: int | None = None
+    if kill_sfx:
+        inputs += ["-i", str(kill_sfx)]
+        sfx_index = next_input
+        next_input += 1
+
+    video_filters = [
+        (
+            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
+            f"fps={fps},setsar=1,format=yuv420p,"
+            f"fade=t=in:st=0:d={fade_in:.3f},"
+            f"fade=t=out:st={fade_out_start:.3f}:d={fade_out:.3f}[v0]"
+        )
+    ]
+    current_video = "v0"
+    for number, (overlay_index, overlay_start, overlay_end) in enumerate(
+        overlay_entries, start=1
+    ):
+        video_filters.append(
+            f"[{current_video}][{overlay_index}:v]overlay=0:0:eof_action=repeat:"
+            f"enable='between(t,{overlay_start:.3f},{overlay_end:.3f})'[v{number}]"
+        )
+        current_video = f"v{number}"
+
+    base_audio = (
+        f"[{audio_input_index}:a]aresample=48000,"
+        f"aformat=sample_fmts=fltp:channel_layouts=stereo,"
         f"afade=t=in:st=0:d={fade_in:.3f},"
-        f"afade=t=out:st={fade_out_start:.3f}:d={fade_out:.3f}[a]"
+        f"afade=t=out:st={fade_out_start:.3f}:d={fade_out:.3f}"
     )
+    audio_filters: list[str] = []
+    if sfx_index is not None:
+        audio_filters.append(base_audio + "[game]")
+        audio_filters.append(
+            f"[{sfx_index}:a]aresample=48000,"
+            "aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.8[sfx]"
+        )
+        audio_filters.append(
+            "[game][sfx]amix=inputs=2:duration=first:dropout_transition=0:"
+            "normalize=0,alimiter=limit=0.95[a]"
+        )
+    else:
+        audio_filters.append(base_audio + "[a]")
+    filter_complex = ";".join(video_filters + audio_filters)
+
     command: list[str | Path] = [
         ffmpeg,
         "-y",
@@ -172,9 +206,9 @@ def normalize_clip(
         "-nostdin",
         *inputs,
         "-filter_complex",
-        video + ";" + audio,
+        filter_complex,
         "-map",
-        "[v]",
+        f"[{current_video}]",
         "-map",
         "[a]",
         *encoder.codec_args,

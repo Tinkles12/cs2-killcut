@@ -5,8 +5,15 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from .cards import render_lower_third, render_title_card
+from .cards import (
+    render_hitmarker,
+    render_kill_banner,
+    render_kill_flash,
+    render_lower_third,
+    render_title_card,
+)
 from .editor import (
+    TimedOverlay,
     choose_encoder,
     concat_segments,
     has_png_decoder,
@@ -16,6 +23,7 @@ from .editor import (
     render_title_clip,
 )
 from .errors import KillCutError
+from .feedback import build_kill_cues, schedule_banners, write_kill_sound
 from .highlights import weapon_label
 from .planning import build_compilation
 from .tools import Toolchain, run_command
@@ -39,6 +47,8 @@ class RenderOptions:
     capture_provider: str = "InEngine"
     force_csvg: bool = False
     encoder: str = "auto"
+    kill_feedback: bool = True
+    kill_sound: bool = True
 
 
 def map_label(map_name: str) -> str:
@@ -122,10 +132,12 @@ def render_video(
     edit_dir = work_dir / "edit"
     cards_dir = edit_dir / "cards"
     clips_dir = edit_dir / "clips"
+    feedback_dir = edit_dir / "kill_feedback"
     captures_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
     cards_dir.mkdir(parents=True, exist_ok=True)
     clips_dir.mkdir(parents=True, exist_ok=True)
+    feedback_dir.mkdir(parents=True, exist_ok=True)
     _write_json(work_dir / "analysis.json", plan)
 
     highlights = plan.get("highlights", [])
@@ -220,6 +232,19 @@ def render_video(
         return None
 
     print(f"Video encoder: {encoder.name}")
+    hitmarker_asset: Path | None = None
+    flash_asset: Path | None = None
+    if options.kill_feedback:
+        hitmarker_asset = render_hitmarker(
+            feedback_dir / "hitmarker.png",
+            width=options.width,
+            height=options.height,
+        )
+        flash_asset = render_kill_flash(
+            feedback_dir / "kill_flash.png",
+            width=options.width,
+            height=options.height,
+        )
     segments: list[Path] = []
     total = expected
 
@@ -271,14 +296,59 @@ def render_video(
             weapon_line=_highlight_weapon_line(item) or "KILL",
             counter=f"{index:02d}/{total:02d}",
         )
+        tickrate = float(plan["demo"].get("tickrate") or 64.0)
+        overlays: list[TimedOverlay] = []
         window = overlay_window(
             item,
             int(item["start_tick"]),
             info.duration,
-            tickrate=float(plan["demo"].get("tickrate") or 64.0),
+            tickrate=tickrate,
             speed=options.playback_speed,
         )
-        overlay_start, overlay_end = window if window else (None, None)
+        if window:
+            overlays.append(TimedOverlay(lower_third, window[0], window[1]))
+
+        sfx_path: Path | None = None
+        if options.kill_feedback:
+            cues = build_kill_cues(
+                item,
+                int(item["start_tick"]),
+                tickrate=tickrate,
+                speed=options.playback_speed,
+                duration=info.duration,
+            )
+            for cue, banner_window in zip(cues, schedule_banners(cues, info.duration)):
+                if banner_window is None:
+                    continue
+                banner = render_kill_banner(
+                    feedback_dir / f"clip_{index:03d}_kill_{cue.index:02d}.png",
+                    width=options.width,
+                    height=options.height,
+                    player=plan["target"]["name"],
+                    victim=cue.victim,
+                    weapon=cue.weapon,
+                    tags=cue.tags,
+                    index=cue.index,
+                    total=cue.total,
+                )
+                overlays.append(TimedOverlay(banner, banner_window[0], banner_window[1]))
+            for cue in cues:
+                hitmarker_start = max(0.0, cue.time - 0.02)
+                hitmarker_end = min(info.duration - 0.05, cue.time + 0.22)
+                if hitmarker_asset is not None and hitmarker_end > hitmarker_start:
+                    overlays.append(
+                        TimedOverlay(hitmarker_asset, hitmarker_start, hitmarker_end)
+                    )
+                flash_start = max(0.0, cue.time - 0.02)
+                flash_end = min(info.duration - 0.02, cue.time + 0.045)
+                if flash_asset is not None and flash_end > flash_start:
+                    overlays.append(TimedOverlay(flash_asset, flash_start, flash_end))
+            if options.kill_sound and cues:
+                sfx_path = write_kill_sound(
+                    feedback_dir / f"clip_{index:03d}_kill.wav",
+                    cues,
+                    info.duration,
+                )
         normalized = normalize_clip(
             toolchain,
             capture_path,
@@ -287,10 +357,9 @@ def render_video(
             height=options.height,
             fps=options.fps,
             duration=info.duration,
-            overlay=lower_third,
-            overlay_start=overlay_start,
-            overlay_end=overlay_end,
+            overlays=overlays,
             has_audio=info.has_audio,
+            kill_sfx=sfx_path,
             encoder=encoder,
             log_path=logs_dir / "edit.log",
         )

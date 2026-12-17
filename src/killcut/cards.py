@@ -282,3 +282,146 @@ def render_lower_third(
     destination.parent.mkdir(parents=True, exist_ok=True)
     image.save(destination)
     return destination
+
+
+def render_kill_banner(
+    path: str | Path,
+    *,
+    width: int,
+    height: int,
+    player: str,
+    victim: str,
+    weapon: str,
+    tags: list[str] | tuple[str, ...],
+    index: int,
+    total: int,
+) -> Path:
+    """Render a large, brief kill-confirmation banner for one kill."""
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    scale = height / 1080
+    box_width = min(1120 * scale, width - 120 * scale)
+    box_height = 168 * scale
+    x = (width - box_width) / 2
+    y = 64 * scale
+    radius = 18 * scale
+    badge_width = 214 * scale
+
+    draw.rounded_rectangle(
+        [x + 7 * scale, y + 10 * scale, x + box_width + 7 * scale, y + box_height + 10 * scale],
+        radius=radius,
+        fill=(0, 0, 0, 120),
+    )
+    draw.rounded_rectangle(
+        [x, y, x + box_width, y + box_height],
+        radius=radius,
+        fill=(6, 9, 14, 238),
+        outline=(255, 255, 255, 40),
+        width=max(1, int(1.2 * scale)),
+    )
+    draw.rounded_rectangle(
+        [x, y, x + badge_width, y + box_height],
+        radius=radius,
+        fill=(*ACCENT, 255),
+    )
+    # Keep the badge's right edge square while preserving its rounded left edge.
+    draw.rectangle(
+        [x + badge_width - radius, y, x + badge_width, y + box_height],
+        fill=(*ACCENT, 255),
+    )
+
+    kill_font = _fit_font(
+        "KILL",
+        badge_width - 34 * scale,
+        bold=True,
+        start_size=int(64 * scale),
+    )
+    badge_center_y = y + box_height * (0.42 if total > 1 else 0.5)
+    draw.text(
+        (x + badge_width / 2, badge_center_y),
+        "KILL",
+        font=kill_font,
+        fill=(255, 255, 255),
+        anchor="mm",
+    )
+    small_font = _font(True, max(13, int(22 * scale)))
+    badge_subtitle = f"{index}/{total}" if total > 1 else "CONFIRMED"
+    draw.text(
+        (x + badge_width / 2, y + box_height * 0.79),
+        badge_subtitle,
+        font=small_font,
+        fill=(255, 255, 255),
+        anchor="mm",
+    )
+
+    text_x = x + badge_width + 36 * scale
+    text_max_width = x + box_width - 30 * scale - text_x
+    top_line = f"{player}  //  {weapon}"
+    top_font = _fit_font(top_line, text_max_width, bold=False, start_size=int(26 * scale))
+    draw.text(
+        (text_x, y + 20 * scale),
+        top_line,
+        font=top_font,
+        fill=(188, 198, 211),
+    )
+    victim_font = _fit_font(
+        victim,
+        text_max_width,
+        bold=True,
+        start_size=int(54 * scale),
+    )
+    draw.text(
+        (text_x, y + 57 * scale),
+        victim,
+        font=victim_font,
+        fill=(246, 248, 251),
+    )
+    detail = " · ".join(tags) if tags else "ELIMINATED"
+    detail_font = _fit_font(
+        detail,
+        text_max_width,
+        bold=True,
+        start_size=int(23 * scale),
+    )
+    draw.text(
+        (text_x, y + 122 * scale),
+        detail,
+        font=detail_font,
+        fill=ACCENT_WARM,
+    )
+
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image.save(destination)
+    return destination
+
+
+def render_hitmarker(path: str | Path, *, width: int, height: int) -> Path:
+    """Render a transparent full-frame hitmarker centered on the screen."""
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    scale = height / 1080
+    cx = width / 2
+    cy = height / 2
+    inner = 30 * scale
+    outer = 92 * scale
+    for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        points = [
+            (cx + sx * inner, cy + sy * inner),
+            (cx + sx * outer, cy + sy * outer),
+        ]
+        draw.line(points, fill=(0, 0, 0, 145), width=max(2, int(13 * scale)))
+        draw.line(points, fill=(255, 255, 255, 255), width=max(1, int(6 * scale)))
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image.save(destination)
+    return destination
+
+
+def render_kill_flash(path: str | Path, *, width: int, height: int) -> Path:
+    """Render a brief, translucent white screen flash."""
+    image = Image.new("RGBA", (width, height), (255, 255, 255, 28))
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image.save(destination)
+    return destination

@@ -270,6 +270,8 @@ def cmd_render(args: argparse.Namespace) -> int:
         capture_provider=args.capture_provider,
         force_csvg=args.force,
         encoder=args.encoder,
+        kill_feedback=not args.no_kill_feedback,
+        kill_sound=not args.no_kill_sound and not args.no_kill_feedback,
     )
     result = render_video(plan, toolchain, options)
     if args.skip_edit:
@@ -393,6 +395,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--clip-options",
         metavar="FLAGS",
         help="Raw CSVG clipOptions flags, e.g. 'TrueViewEnabled,HudEnabled'.",
+    )
+    render.add_argument(
+        "--no-kill-feedback",
+        action="store_true",
+        help="Disable the automatic kill banner, hitmarker, flash and sound.",
+    )
+    render.add_argument(
+        "--no-kill-sound",
+        action="store_true",
+        help="Keep visual kill feedback but disable the synthesized kill sound.",
     )
     render.add_argument("--no-intro", action="store_true", help="Skip the intro card.")
     render.add_argument("--no-outro", action="store_true", help="Skip the outro card.")

@@ -11,7 +11,7 @@ CS2 KillCut 读取 Counter-Strike 2 的 `.dem` 回放，自动定位目标玩家
 
 ![CS2 KillCut preview](docs/preview.jpg)
 
-<sub>示例片段：Tinkles 的 AWP 击杀，1920×1080 / 60fps，自动生成数据条、片头和剪辑。完整示例成片约 1 分 45 秒，来自 `dust2awp.dem`。</sub>
+<sub>示例片段：Tinkles 的 AWP 击杀，1920×1080 / 60fps，自动生成 KILL 播报、hitmarker、数据条、片头和剪辑。完整示例成片约 1 分 45 秒，来自 `dust2awp.dem`。</sub>
 
 <details>
 <summary>查看片头标题卡</summary>
@@ -43,6 +43,7 @@ flowchart LR
   - 引擎离线渲染（`startmovie`），不是 OBS 录屏；
   - 支持指定观战玩家、HUD 风格和逐片段录制。
 - 自动生成片头、片尾和每个片段的数据条，支持中文玩家名。
+- 每个击杀自动触发 KILL 播报、命中准星、闪白和合成提示音，杀人过程一眼可见。
 - 可选背景音乐混音。
 - 自动选择可用编码器：优先 `libx264`，没有时用 NVIDIA `h264_nvenc`。
 - 支持复用已录制片段重新剪辑，不用重新打开 CS2。
@@ -166,6 +167,8 @@ killcut doctor  [--no-csvg-doctor]
 | `--speed` | `1.0` | 回放速度；`0.5` 表示 2 倍慢动作（CSVG 逐帧渲染） |
 | `--hud` | `minimal` | HUD 预设：`minimal`、`full`、`clean`、`none` |
 | `--clip-options` | 无 | 直接传 CSVG 的 clipOptions 字符串，覆盖 `--hud` |
+| `--no-kill-feedback` | 关闭 | 不生成自动击杀播报、hitmarker、闪白和提示音 |
+| `--no-kill-sound` | 关闭 | 保留画面击杀反馈，只关闭合成提示音 |
 | `--encoder` | `auto` | `auto`、`libx264`、`h264_nvenc` |
 | `--no-intro` / `--no-outro` | 关闭 | 不生成片头/片尾 |
 | `--skip-capture` | 关闭 | 复用工作目录里已经录制好的片段 |
@@ -196,6 +199,7 @@ out/
     ├── edit/
     │   ├── cards/           # 片头、片尾、数据条 PNG
     │   ├── clips/           # 每个高光片段
+    │   ├── kill_feedback/   # KILL 播报、hitmarker、闪白和合成提示音
     │   ├── intro.mp4
     │   ├── outro.mp4
     │   └── master.mp4
