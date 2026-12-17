@@ -1,0 +1,16 @@
+.venv/
+.uv-cache/
+.uv-python/
+.tools/
+.acl-recovery/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+pytest-of-*/
+out/
+captures/
+csvg-test.zip
+*.dem
+*.dem.bz2
