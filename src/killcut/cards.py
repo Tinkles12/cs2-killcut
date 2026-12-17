@@ -231,7 +231,7 @@ def render_lower_third(
     margin_bottom = 68 * scale
     box_width = min(960 * scale, width - 2 * margin_x)
     box_height = 190 * scale
-    x = margin_x
+    x = (width - box_width) / 2
     y = height - margin_bottom - box_height
 
     # Soft offset shadow, then the panel itself.
@@ -403,15 +403,15 @@ def render_hitmarker(path: str | Path, *, width: int, height: int) -> Path:
     scale = height / 1080
     cx = width / 2
     cy = height / 2
-    inner = 30 * scale
-    outer = 92 * scale
+    inner = 12 * scale
+    outer = 38 * scale
     for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
         points = [
             (cx + sx * inner, cy + sy * inner),
             (cx + sx * outer, cy + sy * outer),
         ]
-        draw.line(points, fill=(0, 0, 0, 145), width=max(2, int(13 * scale)))
-        draw.line(points, fill=(255, 255, 255, 255), width=max(1, int(6 * scale)))
+        draw.line(points, fill=(0, 0, 0, 145), width=max(2, int(7 * scale)))
+        draw.line(points, fill=(255, 255, 255, 255), width=max(1, int(3 * scale)))
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     image.save(destination)

@@ -11,7 +11,7 @@ CS2 KillCut 读取 Counter-Strike 2 的 `.dem` 回放，自动定位目标玩家
 
 ![CS2 KillCut preview](docs/preview.jpg)
 
-<sub>示例片段：Tinkles 的 AWP 击杀，1920×1080 / 60fps，自动生成 KILL 播报、hitmarker、数据条、片头和剪辑。完整示例成片约 1 分 45 秒，来自 `dust2awp.dem`。</sub>
+<sub>示例片段：Tinkles 的 AWP 击杀，1920×1080 / 60fps，默认使用 CS2 原生 HUD 和击杀信息，并叠加小尺寸命中准星。完整示例成片约 1 分 45 秒，来自 `dust2awp.dem`。</sub>
 
 <details>
 <summary>查看片头标题卡</summary>
@@ -42,8 +42,10 @@ flowchart LR
   - tick 精确；
   - 引擎离线渲染（`startmovie`），不是 OBS 录屏；
   - 支持指定观战玩家、HUD 风格和逐片段录制。
+- 默认使用 CS2 原生 HUD 和原生击杀信息（`--hud full`）。
+- 每个击杀叠加一个小尺寸命中准星；数据条放在底部居中，尽量不挡住原生 HUD。
+- KILL 大字播报、闪白和合成提示音作为可选效果，需要时可单独开启。
 - 自动生成片头、片尾和每个片段的数据条，支持中文玩家名。
-- 每个击杀自动触发 KILL 播报、命中准星、闪白和合成提示音，杀人过程一眼可见。
 - 可选背景音乐混音。
 - 自动选择可用编码器：优先 `libx264`，没有时用 NVIDIA `h264_nvenc`。
 - 支持复用已录制片段重新剪辑，不用重新打开 CS2。
@@ -165,10 +167,12 @@ killcut doctor  [--no-csvg-doctor]
 | `--fps` | `60` | 输出帧率 |
 | `--width` / `--height` | `1920` / `1080` | 输出分辨率 |
 | `--speed` | `1.0` | 回放速度；`0.5` 表示 2 倍慢动作（CSVG 逐帧渲染） |
-| `--hud` | `minimal` | HUD 预设：`minimal`、`full`、`clean`、`none` |
+| `--hud` | `full` | HUD 预设：`full`（默认，原生 HUD + 击杀信息）、`minimal`、`clean`、`none` |
 | `--clip-options` | 无 | 直接传 CSVG 的 clipOptions 字符串，覆盖 `--hud` |
-| `--no-kill-feedback` | 关闭 | 不生成自动击杀播报、hitmarker、闪白和提示音 |
-| `--no-kill-sound` | 关闭 | 保留画面击杀反馈，只关闭合成提示音 |
+| `--no-kill-feedback` | 关闭 | 关闭自定义命中准星以及所有可选击杀效果 |
+| `--kill-banner` | 关闭 | 开启顶部大号 KILL 播报 |
+| `--kill-flash` | 关闭 | 开启击杀瞬间闪白 |
+| `--kill-sound` | 关闭 | 开启合成击杀提示音 |
 | `--encoder` | `auto` | `auto`、`libx264`、`h264_nvenc` |
 | `--no-intro` / `--no-outro` | 关闭 | 不生成片头/片尾 |
 | `--skip-capture` | 关闭 | 复用工作目录里已经录制好的片段 |
@@ -180,10 +184,22 @@ killcut doctor  [--no-csvg-doctor]
 
 HUD 预设对应 CSVG 的 flags：
 
+- `full` = `Default`：X 光、第一人称、原生 HUD、助攻（默认）；
 - `minimal` = `NoHudDefault`：保留击杀提示，隐藏大部分 HUD；
-- `full` = `Default`：X 光、第一人称、HUD、助攻；
 - `clean` = `TrueViewEnabled,XrayEnabled`：干净画面 + X 光；
 - `none` = `TrueViewEnabled`：尽量无 HUD。
+
+### 击杀反馈
+
+默认只叠加一个**小尺寸命中准星**，击杀信息使用 CS2 游戏原生 HUD。大号 KILL 播报、闪白和合成提示音都已默认关闭，需要时可单独打开：
+
+```powershell
+--kill-banner   # 顶部 KILL 播报
+--kill-flash    # 击杀瞬间闪白
+--kill-sound    # 合成提示音
+```
+
+如果连小命中准星也不想要，加 `--no-kill-feedback`。底部数据条位于画面底部居中，避免遮挡左下角生命值和右下角弹药等原生 HUD。
 
 ## 输出结构
 
@@ -199,7 +215,7 @@ out/
     ├── edit/
     │   ├── cards/           # 片头、片尾、数据条 PNG
     │   ├── clips/           # 每个高光片段
-    │   ├── kill_feedback/   # KILL 播报、hitmarker、闪白和合成提示音
+    │   ├── kill_feedback/   # 命中准星及可选的击杀播报/闪白/提示音素材
     │   ├── intro.mp4
     │   ├── outro.mp4
     │   └── master.mp4

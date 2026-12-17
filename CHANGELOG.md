@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Default HUD is now the native CS2 HUD with the in-game kill feed (`--hud full`).
+- The default custom kill effect is now just a small hitmarker.
+- Make the KILL banner, flash and synthesized kill sound opt-in via `--kill-banner`, `--kill-flash` and `--kill-sound`.
+- Disable all custom kill effects with `--no-kill-feedback`.
+- Move the lower-third to the bottom center so it does not cover the native health/ammo HUD.
+
 ## 0.1.1
 
 - Add automatic per-kill feedback: a large KILL banner with victim, weapon and tags, a center hitmarker, a brief flash and a synthesized kill-confirm sound.

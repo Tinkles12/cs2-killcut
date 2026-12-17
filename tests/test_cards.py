@@ -64,7 +64,10 @@ def test_kill_feedback_assets_are_rendered(tmp_path: Path) -> None:
     with Image.open(hitmarker) as image:
         assert image.size == (1280, 720)
         assert image.mode == "RGBA"
-        assert image.getbbox() is not None
+        box = image.getbbox()
+        assert box is not None
+        assert box[2] - box[0] < 80
+        assert box[3] - box[1] < 80
     with Image.open(flash) as image:
         assert image.size == (1280, 720)
         assert image.mode == "RGBA"

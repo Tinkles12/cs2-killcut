@@ -47,8 +47,10 @@ class RenderOptions:
     capture_provider: str = "InEngine"
     force_csvg: bool = False
     encoder: str = "auto"
-    kill_feedback: bool = True
-    kill_sound: bool = True
+    kill_hitmarker: bool = True
+    kill_banner: bool = False
+    kill_flash: bool = False
+    kill_sound: bool = False
 
 
 def map_label(map_name: str) -> str:
@@ -231,15 +233,23 @@ def render_video(
     if options.skip_edit:
         return None
 
+    # Avoid leaving banners, hitmarkers or feedback audio from an earlier edit
+    # when those effects have since been disabled.
+    for directory in (cards_dir, clips_dir, feedback_dir):
+        for old_file in directory.glob("*"):
+            if old_file.is_file():
+                old_file.unlink()
+
     print(f"Video encoder: {encoder.name}")
     hitmarker_asset: Path | None = None
     flash_asset: Path | None = None
-    if options.kill_feedback:
+    if options.kill_hitmarker:
         hitmarker_asset = render_hitmarker(
             feedback_dir / "hitmarker.png",
             width=options.width,
             height=options.height,
         )
+    if options.kill_flash:
         flash_asset = render_kill_flash(
             feedback_dir / "kill_flash.png",
             width=options.width,
@@ -309,7 +319,15 @@ def render_video(
             overlays.append(TimedOverlay(lower_third, window[0], window[1]))
 
         sfx_path: Path | None = None
-        if options.kill_feedback:
+        wants_cues = any(
+            (
+                options.kill_hitmarker,
+                options.kill_banner,
+                options.kill_flash,
+                options.kill_sound,
+            )
+        )
+        if wants_cues:
             cues = build_kill_cues(
                 item,
                 int(item["start_tick"]),
@@ -317,32 +335,38 @@ def render_video(
                 speed=options.playback_speed,
                 duration=info.duration,
             )
-            for cue, banner_window in zip(cues, schedule_banners(cues, info.duration)):
-                if banner_window is None:
-                    continue
-                banner = render_kill_banner(
-                    feedback_dir / f"clip_{index:03d}_kill_{cue.index:02d}.png",
-                    width=options.width,
-                    height=options.height,
-                    player=plan["target"]["name"],
-                    victim=cue.victim,
-                    weapon=cue.weapon,
-                    tags=cue.tags,
-                    index=cue.index,
-                    total=cue.total,
-                )
-                overlays.append(TimedOverlay(banner, banner_window[0], banner_window[1]))
-            for cue in cues:
-                hitmarker_start = max(0.0, cue.time - 0.02)
-                hitmarker_end = min(info.duration - 0.05, cue.time + 0.22)
-                if hitmarker_asset is not None and hitmarker_end > hitmarker_start:
-                    overlays.append(
-                        TimedOverlay(hitmarker_asset, hitmarker_start, hitmarker_end)
+            if options.kill_banner:
+                for cue, banner_window in zip(cues, schedule_banners(cues, info.duration)):
+                    if banner_window is None:
+                        continue
+                    banner = render_kill_banner(
+                        feedback_dir / f"clip_{index:03d}_kill_{cue.index:02d}.png",
+                        width=options.width,
+                        height=options.height,
+                        player=plan["target"]["name"],
+                        victim=cue.victim,
+                        weapon=cue.weapon,
+                        tags=cue.tags,
+                        index=cue.index,
+                        total=cue.total,
                     )
-                flash_start = max(0.0, cue.time - 0.02)
-                flash_end = min(info.duration - 0.02, cue.time + 0.045)
-                if flash_asset is not None and flash_end > flash_start:
-                    overlays.append(TimedOverlay(flash_asset, flash_start, flash_end))
+                    overlays.append(
+                        TimedOverlay(banner, banner_window[0], banner_window[1])
+                    )
+            if options.kill_hitmarker:
+                for cue in cues:
+                    hitmarker_start = max(0.0, cue.time - 0.02)
+                    hitmarker_end = min(info.duration - 0.05, cue.time + 0.22)
+                    if hitmarker_asset is not None and hitmarker_end > hitmarker_start:
+                        overlays.append(
+                            TimedOverlay(hitmarker_asset, hitmarker_start, hitmarker_end)
+                        )
+            if options.kill_flash:
+                for cue in cues:
+                    flash_start = max(0.0, cue.time - 0.02)
+                    flash_end = min(info.duration - 0.02, cue.time + 0.045)
+                    if flash_asset is not None and flash_end > flash_start:
+                        overlays.append(TimedOverlay(flash_asset, flash_start, flash_end))
             if options.kill_sound and cues:
                 sfx_path = write_kill_sound(
                     feedback_dir / f"clip_{index:03d}_kill.wav",

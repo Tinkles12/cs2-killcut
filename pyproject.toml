@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cs2-killcut"
-version = "0.1.1"
+version = "0.1.2"
 description = "Turn a Counter-Strike 2 .dem file into an automatically edited kill highlight reel."
 readme = "README.md"
 requires-python = ">=3.10"

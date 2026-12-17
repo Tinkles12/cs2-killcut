@@ -270,8 +270,10 @@ def cmd_render(args: argparse.Namespace) -> int:
         capture_provider=args.capture_provider,
         force_csvg=args.force,
         encoder=args.encoder,
-        kill_feedback=not args.no_kill_feedback,
-        kill_sound=not args.no_kill_sound and not args.no_kill_feedback,
+        kill_hitmarker=not args.no_kill_feedback,
+        kill_banner=args.kill_banner and not args.no_kill_feedback,
+        kill_flash=args.kill_flash and not args.no_kill_feedback,
+        kill_sound=args.kill_sound and not args.no_kill_feedback,
     )
     result = render_video(plan, toolchain, options)
     if args.skip_edit:
@@ -388,8 +390,8 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument(
         "--hud",
         choices=sorted(HUD_PRESETS),
-        default="minimal",
-        help="HUD preset: minimal (default), full, clean, none.",
+        default="full",
+        help="HUD preset: full (default, native HUD + kill feed), minimal, clean, none.",
     )
     render.add_argument(
         "--clip-options",
@@ -399,12 +401,22 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument(
         "--no-kill-feedback",
         action="store_true",
-        help="Disable the automatic kill banner, hitmarker, flash and sound.",
+        help="Disable the custom hitmarker and any optional kill effects.",
     )
     render.add_argument(
-        "--no-kill-sound",
+        "--kill-banner",
         action="store_true",
-        help="Keep visual kill feedback but disable the synthesized kill sound.",
+        help="Add the large KILL banner on each kill (off by default).",
+    )
+    render.add_argument(
+        "--kill-flash",
+        action="store_true",
+        help="Add a brief flash on each kill (off by default).",
+    )
+    render.add_argument(
+        "--kill-sound",
+        action="store_true",
+        help="Add the synthesized kill-confirm sound (off by default).",
     )
     render.add_argument("--no-intro", action="store_true", help="Skip the intro card.")
     render.add_argument("--no-outro", action="store_true", help="Skip the outro card.")
